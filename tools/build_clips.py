@@ -2,10 +2,10 @@
 import sys, os, re, json, shutil, subprocess
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from retarget import *
+from retarget import *; from names import new, text, SKEL
 HERE = os.path.dirname(os.path.abspath(__file__)); DEC = HERE+'/../assets/dec/'; REF = [c for c in json.load(open(HERE+'/../assets/graph_v1.json'))['c'] if c.endswith('vnmclip')]
 def key(c): return ('v_' if '/viscous/' in c else '')+os.path.basename(c)[:-8]
-PATH = {key(c): c for c in REF}; new = lambda s: s.replace('kelvin', 'bexbgg').replace('viscous', 'bexbogg')
+PATH = {key(c): c for c in REF}
 D8 = {'n': 0, 'ne': -45, 'e': -90, 'se': -135, 's': 180, 'sw': 135, 'w': 90, 'nw': 45, 'center': None}
 def ax(axis, deg): h = np.radians(np.asarray(deg, float))/2; a = np.asarray(axis, float); return np.concatenate([np.sin(h)[..., None]*a, np.cos(h)[..., None]], -1)
 def loop(a, cyc=1, t0=0., t1=None):
@@ -71,6 +71,8 @@ def spit(ts):
     o = pose(IDLE, 0*ts); u = ts; k = np.interp(u, [0, .05, .11, .24, .6], [0, 1, .75, .12, 0]); r = np.interp(u, [0, .06, .14, .32, .6], [0, 1, .6, .1, 0]); X_ = lambda q, a: qmul(ax([1, 0, 0], a), o[q])
     o['q_front_grip'] = X_('q_front_grip', -22*k); d = ax([1, 0, 0], 46*k); piv = o['p_front_grip']; o['q_lock_bottom'] = qmul(d, o['q_lock_bottom']); o['p_lock_bottom'] = piv+qrot(d, o['p_lock_bottom']-piv); o['p_barrel_upper'] = o['p_barrel_upper']-np.stack([0*r, .01*r, .05*r], 1); o['p_rack_slider'] = o['p_rack_slider']-np.stack([0*r, 0*r, .04*r], 1); return o
 ADD = {'shoot_idle': spit, 'shoot_slide': spit}
+# correr, deslizarse, saltar, impulsarse, tirolesa y caidas: el movimiento original de Viscous, con las proporciones de Bex
+ORIG = re.compile(r'run_|slide|skate|dash_|jump|in_air|zipline|lift_loop|knockdown'); [J.pop(k) for k in list(J) if ORIG.search(k) and not k.startswith('melee')]
 def full(k): return 'm_additiveType' not in open(DEC+PATH[k], encoding='utf8').read()
 def convert(k):
     if k in ADD: return run(G+k+'.glb', ADD[k])
@@ -79,11 +81,11 @@ def convert(k):
 def scale_events(doc, s): return doc if abs(s-1) < 1e-3 else re.sub(r'(m_fl(?:StartTime|Duration) = )([\d.]+)', lambda m: f'{m.group(1)}{round(float(m.group(2))*s, 3)}', doc)
 def job(a):
     k, C = a; doc = open(DEC+PATH[k], encoding='utf8').read(); f = re.search(r'm_sourceFilename = "([^"]+)"', doc).group(1); c, ts, TN, RN, PN, QN = convert(k); assert np.isfinite(TN).all() and np.isfinite(RN).all(), k
-    o = 'models/heroes_staging/bexbgg_v2/dmx/'+k+'.dmx'; write_dmx(DEC+f, f'{C}/{o}', c, ts, TN, RN); d0 = Glb(G+k+'.glb').dur(); doc = scale_events(doc, ts[-1]/d0 if d0 else 1).replace(f, '@@'); open(f'{C}/{new(PATH[k])}', 'w', encoding='utf8').write(new(doc).replace('@@', o)); return k
+    o = 'models/heroes_staging/bexbgg_v2/dmx/'+k+'.dmx'; write_dmx(DEC+f, f'{C}/{o}', c, ts, TN, RN); d0 = Glb(G+k+'.glb').dur(); doc = scale_events(doc, ts[-1]/d0 if d0 else 1).replace(f, '@@'); os.makedirs(os.path.dirname(f'{C}/{new(PATH[k])}'), exist_ok=True); open(f'{C}/{new(PATH[k])}', 'w', encoding='utf8').write(text(doc).replace('@@', o)); return k
 if __name__ == '__main__':
     tool = sys.argv[1]; C = tool+'/content/dota_addons/bx_deadlock_build'; rc = tool+'/game/bin/win64/resourcecompiler.exe'; flt = os.environ.get('CLIPS', ''); todo = sorted(k for k in PATH if (k in ADD or full(k)) and re.search(flt, k)); print('sin clip en el juego:', [k for k in J if k not in PATH])
-    for d in ('bexbgg_v2/clip', 'bexbgg_v2/dmx', 'bexbgg_v2/maya', 'bexbogg/clips'): os.makedirs(f'{C}/models/heroes_staging/{d}', exist_ok=True)
-    os.makedirs(tool+'/game/dota_addons/bx_deadlock_build', exist_ok=True); H = 'models/heroes_staging/'; shutil.copy(DEC+H+'kelvin_v2/dmx/mesh/kelvin_skel.dmx', f'{C}/{H}bexbgg_v2/dmx/skel.dmx'); sk = open(DEC+H+'kelvin_v2/maya/kelvin.vnmskel', encoding='utf8').read().replace(H+'kelvin_v2/dmx/mesh/kelvin_skel.dmx', H+'bexbgg_v2/dmx/skel.dmx'); open(f'{C}/{H}bexbgg_v2/maya/bexbgg.vnmskel', 'w', encoding='utf8').write(new(sk))
+    for d in ('bexbgg_v2/dmx', 'kelvin_v2/maya', 'viscous/clips'): os.makedirs(f'{C}/models/heroes_staging/{d}', exist_ok=True)
+    os.makedirs(tool+'/game/dota_addons/bx_deadlock_build', exist_ok=True); H = 'models/heroes_staging/'; shutil.copy(DEC+H+'kelvin_v2/dmx/mesh/kelvin_skel.dmx', f'{C}/{H}bexbgg_v2/dmx/skel.dmx'); sk = open(DEC+H+'kelvin_v2/maya/kelvin.vnmskel', encoding='utf8').read().replace(H+'kelvin_v2/dmx/mesh/kelvin_skel.dmx', H+'bexbgg_v2/dmx/skel.dmx'); open(f'{C}/{SKEL}', 'w', encoding='utf8').write(sk)
     with ProcessPoolExecutor(5) as ex: ok = list(ex.map(job, [(k, C) for k in todo]))
     print(len(ok), 'convertidos,', sum(k in J or k in ADD for k in ok), 'de Dota', flush=True)
     def comp(p): r = subprocess.run([rc, '-f', '-i', os.path.normpath(p)], capture_output=True, text=True, errors='replace'); return p, bool(re.search(r'[1-9]\d* compiled, 0 failed', r.stdout)), r.stdout[-700:]

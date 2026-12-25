@@ -32,6 +32,7 @@ RAT = (gb['leg_upper_L'][1]-gb['ankle_L'][1])/(vb['leg_upper_L'][1]-vb['ankle_L'
 LOC = {}
 for i_, n_ in enumerate(vis.names):
     if n_ in GB and i_ in vis.par and vis.names[vis.par[i_]] in GB: p_ = vis.names[vis.par[i_]]; LOC[n_] = qrot(qinv(GB[p_][1]), gb[n_]-gb[p_])
+GRIP = np.radians(60)   # cuanto puede doblarse la muneca respecto del reposo
 def run(clip, body, bogg=None, legs=False, dur=None, spine=.45):
     """body(ts): pose de Dota o None (cuerpo del juego); bogg(ts): de donde sale Bogg si el cuerpo es del juego; legs: cadera y piernas del juego"""
     c = Glb(clip); D = c.dur() if dur is None else dur; n = max(int(round(D*30))+1, 1); ts = np.linspace(0, D, n); T, R = c.sample(None, ts*(c.dur()/D if D else 0)); Pp, Q = c.fk(T, R); ci = {(x or '').lower(): i for i, x in enumerate(c.names)}; b = body(ts) if body else None; g = b if b is not None else bogg(ts); nl = b is None or legs
@@ -58,8 +59,15 @@ def run(clip, body, bogg=None, legs=False, dur=None, spine=.45):
             while j is not None and j != pl: j = c.par.get(j)
             if j is not None: PN[:, i, 1] += dy
     h = ci['hand_r']; w = ci['weapon_bone_r']
-    if b is None:   # cuerpo del juego: el caldero cuelga derecho de la mano y mira hacia el pecho
-        s3 = ci['spine_3']; f = qrot(qmul(QN[:, s3], qinv(GB['spine_3'][1])), rep([0, 0, 1.], n)); y = np.arctan2(f[:, 0], f[:, 2])/2; dc = qmul(np.stack([y*0, np.sin(y), y*0, np.cos(y)], 1), g['c_q']); hp = qrot(dc, rep(-HANDLE*KB, n))
+    if b is None:   # cuerpo del juego: el caldero cuelga derecho de la mano y Bogg mira hacia adelante, apenas hacia el pecho
+        s3 = ci['spine_3']; f = qrot(qmul(QN[:, s3], qinv(GB['spine_3'][1])), rep([0, 0, 1.], n)); y = np.clip(np.arctan2(f[:, 0], f[:, 2])*.2, -.3, .3); dc = qmul(np.stack([y*0, np.sin(y), y*0, np.cos(y)], 1), g['c_q']); hp = qrot(dc, rep(-HANDLE*KB, n))
+        # la mano agarra el asa como en reposo (la del juego sostenia otra arma y quedaba al reves: al mezclar clips la muneca daba media vuelta)
+        fa = ci['arm_lower_r']; rl = norm(qmul(qinv(g['arm_lower_R']), g['hand_R'])); lc = norm(qmul(qinv(QN[:, fa]), qmul(qmul(dc, qinv(g['c_q'])), g['hand_R']))); an = 2*np.arccos(np.clip(np.abs((lc*rl).sum(1)), 0, 1)); QN[:, h] = qmul(QN[:, fa], slerp(rl, lc, np.minimum(1, GRIP/np.maximum(an, 1e-6))))
+        for i in c.order:
+            j = c.par.get(i); nm = CAN.get((c.names[i] or '').lower())
+            while j is not None and j != h: j = c.par.get(j)
+            if j is None or i == w or nm in WPN: continue
+            q = c.par[i]; pn = CAN.get((c.names[q] or '').lower()); PN[:, i] = PN[:, q]+qrot(QN[:, q], rep(LOC[nm], n) if nm in LOC else T[:, i]); QN[:, i] = qmul(QN[:, q], norm(qmul(qinv(g[pn]), g[nm])) if nm in g and pn in g else R[:, i])
     else: dc, hp = g['c_q'], g['h_p']
     wp = PN[:, h]+hp; low = np.min([(wp+qrot(dc, rep([x*KB, 0, z*KB], n)))[:, 1] for x, z in ((.6, 0), (-.6, 0), (0, .6), (0, -.6))], 0)-RM[:, 1]
     if D < 3 or b is None: wp[:, 1] += np.maximum(0, .02-low)
@@ -89,6 +97,8 @@ def write_dmx(template, out, c, ts, TN, RN, check=False):
         if check: l = ch[k+'_p']['log']['layers'][0]['values']; err = max(err, np.abs(np.array(list(l[0]))-t[0]).max()); l = ch[k+'_o']['log']['layers'][0]['values']; err = max(err, 1-abs(np.array(list(l[0]))@r[0])); continue
         for suf, v, cls in (('_p', t, dm.Vector3), ('_o', r, dm.Quaternion)): l = ch[k+suf]['log']['layers'][0]; l['times'] = dm.make_array([dm.Time(x) for x in ts], dm.Time); l['values'] = dm.make_array([cls(x.tolist()) for x in v], cls)
     if check: return err, miss
+    for e in d.elements:
+        if e.type == 'DmeChannelsClip' and len(ts) > 2 and float(e.get('frameRate') or 0) < 29: e['frameRate'] = 30.   # la plantilla era una pose fija a 1 cuadro por segundo
     for e in d.elements:
         if e.type == 'DmeTimeFrame': e['duration'] = dm.Time(float(ts[-1]))
     d.write(out, 'binary', 9)

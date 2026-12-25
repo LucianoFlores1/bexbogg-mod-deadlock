@@ -9,4 +9,6 @@ for f, (pre, ar, off, ln) in F.items():
     if ln: h = open(P if ar == 0x7fff else P.replace('_dir', f'_{ar:03d}'), 'rb'); h.seek(off); b += h.read(ln)
     os.makedirs(os.path.dirname(f'{O}/{f}'), exist_ok=True); open(f'{O}/{f}', 'wb').write(b)
 m = 'maps/ui/hero_prefabs/viscous.vpk'; os.makedirs(os.path.dirname(f'{O}/{m}'), exist_ok=True); shutil.copy(f'{cit}/{m}', f'{O}/{m}')
-subprocess.run([sys.executable, H+'/pack_vpk.py', out, O, H+'/../assets/tr', H+'/../build/graphs', H+'/../build/snd', tool+'/game/dota_addons/bx_deadlock_build'], check=True)
+AD = tool+'/game/dota_addons/bx_deadlock_build'; from names import SKEL
+if os.path.exists(f'{AD}/{SKEL}_c'): os.remove(f'{AD}/{SKEL}_c')   # las animaciones se compilan contra el esqueleto original, pero el de Kelvin no se toca: el juego ya lo tiene
+subprocess.run([sys.executable, H+'/pack_vpk.py', out, O, H+'/../assets/tr', H+'/../build/graphs', H+'/../build/snd', AD], check=True)

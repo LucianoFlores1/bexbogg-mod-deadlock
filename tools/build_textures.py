@@ -21,9 +21,14 @@ sg = 1   # la prueba de relieve da lo mismo en casi todas; el resto era ruido de
 flesh = part in ('bogg', 'blob', 'tend', 'ball'); ill, met, spec = m1[..., 3], m1[..., 2], m2[..., 0]; sat = (c.max(2)-c.min(2))/np.maximum(c.max(2), .02)
 hp = L-blur(L[..., None], 3)[..., 0]; gy, gx = np.gradient(hp*(.9 if flesh else .5)); m = np.dstack([n[..., 0]-gx*2, n[..., 1]+sg*gy*2, np.maximum(n[..., 2], .05)]); m /= np.linalg.norm(m, axis=2, keepdims=True)
 rough = np.clip((.42 if flesh else .80)-(.22 if flesh else .38)*spec-hp*.4-(.12*met if part == 'caul' else 0), .16, .95); X.FLIP = sg; X.save(X.enc(m, rough), part+'_n')
-k = np.power(np.clip(c, 0, 1), .90); Lk = (k@LUM)[..., None]; k = Lk+(k-Lk)*(1.18 if flesh else 1.08)
+# color: Dota lo oscurece y satura con su luz; aca hay que darselo hecho. La piel va aparte, para que no se ponga naranja
+skin = (sm(c[..., 0]-c[..., 2], .06, .2)*sm(c[..., 0]-c[..., 1], .03, .10) if part == 'head' else L*0)[..., None]
+g_ = np.clip(c, 0, 1); Lk = (g_@LUM)[..., None]; Ln = np.where(Lk < .5, .5*np.power(Lk/.5, 1.18), Lk)*(.96 if flesh else .97); Ln = Ln*(1-skin)+Lk*1.02*skin; vs = (1.30 if flesh else 1.55)*(1-skin)+1.08*skin
+k = np.clip(Ln+(g_/np.maximum(Lk, .01)*Ln-Ln)*vs, 0, 1)
 metal = np.clip(met*{'caul': .75}.get(part, .35), 0, 1) if not flesh else L*0; save4(k, metal, part+'_c'); Lk = (k@LUM)[..., None]
-X.save(np.clip((Lk+(k-Lk)*1.3)*np.array([.55, .52, .66] if not flesh else [.62, .50, .60], np.float32), 0, 1), part+'_t'); X.save(np.dstack([np.clip(1-np.maximum(-hp, 0)*3, .5, 1)]*3), part+'_a')
+# sombra: el mismo color mas oscuro, casi sin tinte (como en el mod de Nevermore); antes tiraba a violeta y ensuciaba todo
+tint = np.array([.53, .57, .57] if flesh else [.55, .56, .60], np.float32)*(1-skin)+np.array([.63, .54, .50], np.float32)*skin; X.save(np.clip((Lk+(k-Lk)*1.12)*tint, 0, 1), part+'_t')
+wide = L-blur(L[..., None], 24)[..., 0]; X.save(np.dstack([np.clip(.86-np.maximum(-hp, 0)*3-np.maximum(-wide, 0)*1.6, .35, 1)]*3), part+'_a')
 lime = sm(c[..., 1]-c[..., 2], .14, .34)*sm(L, .22, .5); rune = sm(c[..., 0]-c[..., 2], .15, .35)*sm(c[..., 0]-c[..., 1], .06, .2)
-e = {'head': ill, 'body': lime*.16, 'hair': lime*.12, 'lowr': lime*.10, 'caul': np.maximum(rune, 0), 'bogg': lime*.42, 'blob': lime*.5+.05, 'tend': np.maximum(ill*.35, lime*.35), 'ball': np.maximum(ill*.0, lime*.42)}[part]
+e = {'head': ill, 'body': lime*.16, 'hair': lime*.12, 'lowr': lime*.10, 'caul': np.maximum(rune, 0), 'bogg': lime*.24, 'blob': lime*.30, 'tend': np.maximum(ill*.25, lime*.22), 'ball': lime*.24}[part]
 X.save(np.dstack([np.clip(e, 0, 1)]*3), part+'_e'); f = lambda a: a.reshape(-1, 4).mean(0).round(2).tolist(); print('RES', part, H, 'signo', sg, 'brillo', round(float(e.mean()), 3), 'metal', round(float(metal.mean()), 2), 'rug', round(float(rough.mean()), 2), 'm1', f(m1), 'm2', f(m2))
