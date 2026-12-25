@@ -1,0 +1,17 @@
+"""Iconos blancos de las habilidades, sacados de los modelos del mod. blender -b --factory-startup --python render_icons.py -- <carpeta con los glb exportados>"""
+import bpy, mathutils, sys, os; H_ = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, H_); import numpy as np; from glbmesh import *
+O = sys.argv[sys.argv.index('--')+1]; A = H_+'/../assets'; z = np.load(A+'/props.npz'); po = np.load(A+'/poses.npz'); OUT = A+'/ui/icons/'; os.makedirs(OUT, exist_ok=True)
+def blob(): w = Glb(O+'/bloblet.glb'); an = w.g['animations'][0]['name']; _, _, P, N, U, j, W, F = parts(w)[0]; return P, F
+def tent(): V = po['viscous_puddle_punch_model|V6'][:len(z['tend_P'])]; return V, z['tend_F']
+def ball(): return np.vstack([z['ball_P'], z['bcau_P']]), np.vstack([z['ball_F'], z['bcau_F']+len(z['ball_P'])])
+def cube(): _, _, P, N, U, j, W, F = parts(Glb(O+'/viscous_cube.glb'))[0]; return P, F
+def shot(name, V, F, ang, el, roll=0., lo=.42, hi=.60, cut=None):
+    bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; Q = np.stack([V[:, 0], -V[:, 2], V[:, 1]], 1); me = bpy.data.meshes.new('m'); me.from_pydata(Q.tolist(), [], F.tolist()); me.polygons.foreach_set('use_smooth', np.ones(len(F), bool)); sc.collection.objects.link(bpy.data.objects.new('m', me)); B = Q[np.unique(F)]
+    a, e = np.radians(ang), np.radians(el); d = np.array([np.sin(a)*np.cos(e), -np.cos(a)*np.cos(e), np.sin(e)]); ca = bpy.data.cameras.new('c'); ca.type = 'ORTHO'; co = bpy.data.objects.new('c', ca); sc.collection.objects.link(co); sc.camera = co; R = mathutils.Vector(d).to_track_quat('Z', 'Y') @ mathutils.Quaternion((0, 0, 1), np.radians(roll)); M = np.array(R.to_matrix()); uv = B@M; c = (uv.min(0)+uv.max(0))/2; ca.ortho_scale = float((uv.max(0)-uv.min(0))[:2].max())*1.06; ca.clip_end = 200; co.rotation_mode = 'QUATERNION'; co.rotation_quaternion = R; co.location = M@np.array([c[0], c[1], uv[:, 2].max()+5])
+    sc.render.engine = 'BLENDER_WORKBENCH'; sh = sc.display.shading; sh.light = 'STUDIO'; sh.color_type = 'SINGLE'; sh.single_color = (1, 1, 1); sh.show_cavity = True; sh.cavity_type = 'BOTH'; sh.cavity_ridge_factor = 1.5; sh.cavity_valley_factor = 2.5; sh.show_specular_highlight = False; sc.render.resolution_x = sc.render.resolution_y = 548; sc.render.film_transparent = True; sc.view_settings.view_transform = 'Standard'; f = OUT+name+'_r.png'; sc.render.filepath = f; bpy.ops.render.render(write_still=True)
+    im = bpy.data.images.load(f); im.colorspace_settings.name = 'Non-Color'; p = np.array(im.pixels[:], np.float32).reshape(548, 548, 4); l = p[..., 0]/np.maximum(p[..., 3], 1e-3); inn = p[..., 3] > .5; q0, q1 = np.quantile(l[inn], [lo, hi]); t = np.clip((l-q0)/(q1-q0), 0, 1); t = t*t*(3-2*t); al = p[..., 3]
+    k = 9; er = al.copy()   # borde blanco alrededor de la figura, como los iconos del juego
+    for ax in (0, 1):
+        er = np.minimum.reduce([np.roll(er, s, ax) for s in range(-k, k+1, 3)])
+    m = np.maximum(t*al, al-er); m = m.reshape(137, 4, 137, 4).mean((1, 3)); o = np.ones((137, 137, 4), np.float32); o[..., 3] = m; i2 = bpy.data.images.new('o', 137, 137, alpha=True); i2.colorspace_settings.name = 'Non-Color'; i2.alpha_mode = 'CHANNEL_PACKED'; i2.pixels = o.ravel(); i2.filepath_raw = OUT+name+'.png'; i2.file_format = 'PNG'; i2.save(); os.remove(f); print('RES', name)
+shot('goo_ball', *blob(), -25, 12, lo=.10, hi=.30); shot('goo_punch', *tent(), 70, 8, lo=.12, hi=.32); shot('goo_sphere', *ball(), 20, 12, lo=.12, hi=.34); shot('restorative_goo', *cube(), 30, 24, lo=.12, hi=.34)
