@@ -54,8 +54,8 @@ def rel(pa, c, W): p, q = W(pa); return qrot(qinv(q), W(c)[0]-p)
 nw = lambda n: dg.world(*GB[n])
 def jnt(m): pa, c = m.group(2), m.group(4); o = np.array([float(x) for x in m.group(6).split(',')])+rel(pa, c, nw)-rel(pa, c, owalk); return m.group(1)+pa+m.group(3)+c+m.group(5)+' %f, %f, %f ' % tuple(o)+']'
 v, nj = re.subn(r'(parent_body = ")([^"]+)("\s+child_body = ")([^"]+)("\s+anchor_origin = \[)([^\]]+)\]', jnt, v)
-# (masa, rigidez, freno, angulo, giro, inclinacion). Tentaculos blandos; pelo pesado; faldas que acompanan. En la bola arrastran y tiran al rodar
-JIG = {'tentacleouter': (110, 70, 5.5, 34, 30, 30), 'tentacleinner': (100, 80, 6, 30, 26, 26), 'bt_': (120, 60, 4.5, 42, 38, 38), 'bs_': (95, 55, 4, 48, 42, 42), 'bj_': (60, 95, 5, 15, 13, 13), 'hair': (110, 120, 7.5, 22, 18, 20), 'brim': (70, 90, 6, 30, 26, 26), 'sleave': (110, 95, 7, 20, 16, 18), 'side': (140, 115, 8, 18, 15, 16), 'back': (140, 105, 8, 22, 17, 20), 'front': (140, 115, 8, 18, 14, 16)}
+# (masa, rigidez, freno, angulo, giro, inclinacion). Tentaculos blandos; pelo pesado; faldas que acompanan.
+JIG = {'tentacleouter': (110, 70, 5.5, 34, 30, 30), 'tentacleinner': (100, 80, 6, 30, 26, 26), 'hair': (110, 120, 7.5, 22, 18, 20), 'brim': (70, 90, 6, 30, 26, 26), 'sleave': (110, 95, 7, 20, 16, 18), 'side': (140, 115, 8, 18, 15, 16), 'back': (140, 105, 8, 22, 17, 20), 'front': (140, 115, 8, 18, 14, 16)}
 def jig(n): m, s, d, al, y, p = next(x for k, x in JIG.items() if n.startswith(k)); return f'{{ _class = "JiggleBone" name = "jiggle_{n}" jiggle_root_bone = "{n}" jiggle_type = 1 has_yaw_constraint = true has_pitch_constraint = true has_angle_constraint = true has_base_spring = false allow_flex_length = false\n length = {LEN[n]:.2f} tip_mass = {m} yaw_stiffness = {s} yaw_damping = {d} pitch_stiffness = {s} pitch_damping = {d} angle_limit = {al} min_yaw = -{y} max_yaw = {y} min_pitch = -{p} max_pitch = {p} yaw_friction = 0.0 pitch_friction = 0.0 }},'
 a, _ = block(v, v.index('_class = "PhysicsShapeList"')); v = v[:a]+'{ _class = "JiggleBoneList" children = [\n'+'\n'.join(jig(n) for n in P)+'\n] },\n'+v[a:]
 if os.path.exists(A+'/ambient.txt'):

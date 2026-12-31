@@ -8,8 +8,6 @@ MAP = [
   (r'a2_cube_cast', [F+'engulf_victim'], 0), (r'a2_cube_end', [F+'engorge_eject'], 0),
   (r'a3_telepunch_delay', [F+'tentacle_whip04'], 0), (r'a3_telepunch_portal', [F+'tendril_cast'], 0), (r'a3_telepunch_hit', [F+'tendril_strike', F+'tendril_impact'], 1),
   (r'a4_ball_cast', [F+'howling_mass_spawn'], 0), (r'a4_ball_end', [F+'howling_mass_end'], 0), (r'a4_ball_(lp_01|slow_lp|med_lp|fast_lp|high_lp|lp_high|lp_low)$', [F+'howling_mass'], 0), (r'a4_gooball_hit', [F+'madness_attack', F+'tendril_impact'], 0), (r'a4_ball_impact_hero', [F+'tentacle_whip'], 0),
-  # escupidas de Bogg
-  (r'viscous_wpn_(fire_main|fire_first|last_shot)|viscous_weapon_fire', [F+'boglet_attack'], 0), (r'viscous_weapon_alt_fire', [F+'boglet_attack'], -2),
   # esfuerzo y dolor
   (r'effort_melee_big', [V+'attack_big', V+'attack_emote'], 0), (r'effort_melee_small', [V+'attack_small', V+'attack_emote'], 0), (r'effort_dash|effort_general', [V+'attack_small', V+'attack_emote'], -5), (r'pain_death', [D+'death', V+'death'], 0), (r'pain_', [V+'pain', V+'attack_pain'], 0),
   # avisos cortos

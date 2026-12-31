@@ -4,10 +4,11 @@ Herramientas para armar, a partir de **tus propias copias instaladas** de Dota 2
 
 ## Qué hace
 - Bex con Bogg en su caldero en el lugar del arma; pelo, falda, mangas y tentáculos con física.
-- Primera habilidad: el proyectil y el impacto de Cosmic Horrors.
+- Disparo principal y secundario: los originales de Viscous, efectos y sonidos.
+- Primera habilidad: vuela el bicho de Cosmic Horrors y al reventar asoman tentáculos; el estallido y el charco son los de Viscous con los colores de Bogg.
 - Golpe: el tentáculo del Aghanim's Scepter en vez del puño: uno solo, sale de la tierra hacia arriba y cae de un latigazo.
 - Cubo: de carne.
-- Definitiva: la Masa Aullante de Dota, con las bocas abiertas, y tentáculos finos que salen disparados hacia donde dobla, se clavan en el piso, tiran mientras la bola llega y se sueltan. Los cuatro tentáculos fijos que trae el modelo de Dota se cortan en `ball.py`.
+- Definitiva: la Masa Aullante de Dota, con las bocas abiertas, y tentáculos finos que salen disparados hacia donde dobla, se clavan en el piso, tiran mientras la bola llega y se sueltan. Los cuatro tentáculos fijos que trae el modelo de Dota se cortan en `ball.py`, y la bola va con un solo hueso y sin física: el juego la mueve sin animaciones y un hueso suelto queda clavado en el mundo, estirando la malla.
 - Correr, deslizarse, saltar e impulsarse usan el movimiento original de Viscous.
 - Sonidos, voces, iconos, retratos y nombre.
 
@@ -24,6 +25,11 @@ El servidor no manda nombres de animaciones: manda el grafo original de Viscous 
 
 ## Color
 `build_textures.py` oscurece y satura los colores de Dota, y la textura de sombra es el mismo color más oscuro, casi sin tinte: si se la tiñe, todo el personaje cambia de gama en el juego.
+
+## Archivos del juego
+`assets/trabajo/dl.txt` y `core.txt` son las listas de lo que ya traen los paquetes `citadel` y `core`. Hay que mirar las dos antes de sumar una textura de Dota: si el nombre ya existe, el mod la cambia en todo el juego. `assets/trabajo/restaurar.txt` lista los originales que otro mod instalado podría estar pisando.
+
+`overlaps.py` busca esos casos: sigue todas las referencias del paquete y avisa qué recursos del juego está cambiando otro mod. Así apareció por qué la bola del disparo secundario se veía transparente: un paquete de mejoras de rendimiento había rehecho su material con una textura de opacidad cero. Sirve para cualquier mod, no solo este.
 
 ## Pruebas
 `sim_tendrils.py` ensaya los tentáculos de la bola a distintos cuadros por segundo.

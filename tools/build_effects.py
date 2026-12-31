@@ -1,7 +1,7 @@
 """Efectos: los de Viscous con los colores de Bex, mas el tentaculo del golpe, el bicho de la primera, el charco con tentaculos y los que tiran de la bola.
 Trae de Dota los estallidos de Bex. build_effects.py <F:/wr-toolchain> [solo los que coincidan]"""
 import sys, os, re, glob, json, colorsys, subprocess; from concurrent.futures import ThreadPoolExecutor
-HERE = os.path.dirname(os.path.abspath(__file__)); FX = HERE+'/../assets/fx'; DL = FX+'/deadlock/'; V_ = 'particles/abilities/viscous/'; W_ = 'particles/weapon_fx/viscous/'; ME = 'particles/abilities/melee/viscous/'; OUT = 'particles/bexbogg/'; SCALE = .5
+HERE = os.path.dirname(os.path.abspath(__file__)); FX = HERE+'/../assets/fx'; DL = FX+'/deadlock/'; V_ = 'particles/abilities/viscous/'; ME = 'particles/abilities/melee/viscous/'; OUT = 'particles/bexbogg/'; SCALE = .5
 HEAD = '<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:%s -->\n'; F65 = 'vpcf65:version{48e806a9-c210-4cd8-811a-38b5ef63b195}'
 TOK = re.compile(r'\s+|//[^\n]*|<!--.*?-->|(resource:"[^"]*"|"(?:[^"\\]|\\.)*"|[\[\]{}=,]|[^\s\[\]{}=,]+)', re.S)
 def parse(t):
@@ -35,7 +35,12 @@ num = lambda s: isinstance(s, str) and re.fullmatch(r'-?\d+(\.\d+)?(e-?\d+)?', s
 def mul(v, k): return [mul(x, k) for x in v] if isinstance(v, list) else {a: mul(b, k) if a in ('m_flLiteralValue', 'm_flRandomMin', 'm_flRandomMax', 'm_flOutput0', 'm_flOutput1', 'm_vLiteralValue') else b for a, b in v.items()} if isinstance(v, dict) else f'{float(v)*k:.6g}' if num(v) else v
 DLL = set(json.load(open(FX+'/ops.json')))   # operaciones que conoce Deadlock
 def bad(x): return isinstance(x, dict) and re.match(r'"C_(OP|INIT)_', x.get('_class', '')) and x['_class'].strip('"') not in DLL
-LOST = set()
+LOST = set(); UGLY = set()
+def ugly(x):
+    """dibujos de Dota que se dejan afuera: los que multiplican el fondo o lo deforman (cambian como se ve el escenario) y los que no traen textura propia (solo suman un resplandor)"""
+    if not x.get('_class', '').startswith('"C_OP_Render'): return False
+    tx = x.get('m_vecTexturesInput'); s = x['_class'] in ('"C_OP_RenderSprites"', '"C_OP_RenderTrails"', '"C_OP_RenderRopes"') and not any(isinstance(q, dict) and 'm_hTexture' in q for q in tx or [])
+    return s or 'MOD2X' in x.get('m_nOutputBlendMode', '') or 'm_flRefractAmount' in x
 def tone(r, g, b):
     """verde de Viscous -> lima de Bogg; lo oscuro tira a verde azulado, como su carne"""
     h, s, v = colorsys.rgb_to_hsv(r/255, g/255, b/255); d = h*360
@@ -50,12 +55,13 @@ BLOB = 'materials/particle/blobs/viscous_blob_transluscent.vmat'; DONE = {}; HD4
 def port(name, cp, scale, tag, skip=()):
     key = name+tag
     if key in DONE: return OUT+key+'.vpcf'
-    DONE[key] = None; s = open(f'{FX}/dota/{name}.vpcf', encoding='utf8').read().replace('materials/particles/light_flare/light_glow_01.vtex', 'materials/particle/particle_glow_08.vtex'); r = parse(s); HD45[key] = re.search(r'format:(\S+) -->', s).group(1)
+    DONE[key] = None; s = open(f'{FX}/dota/{name}.vpcf', encoding='utf8').read(); r = parse(s); HD45[key] = re.search(r'format:(\S+) -->', s).group(1)
     for k in ('m_controlPointConfigurations', 'm_NamedValueLocals', 'm_bEnableNamedValues', 'm_NamedValueDomain'): r.pop(k, None)
     def keep(x):
         if bad(x): LOST.add(x['_class']); return False
         if not isinstance(x, dict): return True
         if x.get('_class') == '"C_OP_RenderCables"': return False   # el material es de Dota; las sogas hacen lo mismo
+        if ugly(x): UGLY.add(name); return False
         c = x.get('m_ChildRef', ''); n = os.path.basename(c.split('"')[1])[:-5] if '"' in c else ''
         return not n or (os.path.exists(f'{FX}/dota/{n}.vpcf') and n not in skip)
     def f(k, v, o):
@@ -118,7 +124,7 @@ for i in range(NT):
          op('C_OP_SetVec', InputValue=comps(0, 0, CV(AN, (0, 0), (.07, 48), (.13, 62), (.19, 40), (HIT, 0), (OFF, 0), (.88, 34), (.95, 20), (1, 0))), nOutputField='0', nSetMethod='"PARTICLE_SET_ADD_TO_CURRENT_VALUE"'),
          op('C_OP_SetFloat', InputValue=CV(AN, (0, 0), (.20, 0), (.27, 1.3), (.34, 1), (OFF, 1), (.88, 0), (1, 0)), nSetMethod=SM), op('C_OP_SetChildControlPoints', nFirstControlPoint='20', nNumControlPoints='1'),
          op('C_OP_SetUserEvent', flInput=CV(AN, (0, 0), (HIT, 1), (1, 1)), flRisingEdge=L(.9), nRisingEventType='"PARTICLE_EVENT_TYPE_MASK_USER_1"'), op('C_OP_EndCapTimedDecay', flDecayTime=L(.12))], TEN, pre=[vex('INPUT_1', 20, cpv(1), cpv(1)), vex('CROSSPRODUCT', 37, lit(0, 0, SIDE[i]), cpv(34)), vex('ADD', 38, cpv(36), cpv(37))])
-    t['m_Children'] = [{'m_ChildRef': f'resource:"{OUT}{n}.vpcf"'} for n in ('bex_ball_tendril_cord', 'bex_howling_mass_tendril_target_ground_bits_pull', 'bex_howling_mass_tendril_target_puddle_pull')]; NEW[f'bex_ball_tendril_{i}'] = t
+    t['m_Children'] = [{'m_ChildRef': f'resource:"{OUT}{n}.vpcf"'} for n in ('bex_ball_tendril_cord', 'bex_howling_mass_tendril_target_ground_bits_pull')]; NEW[f'bex_ball_tendril_{i}'] = t
 # la carne entre la bola (1) y la punta (20): curva de tres puntos, con el del medio (22) levantado, abierto hacia su lado y siempre un poco atrasado, para que latiguee al salir y se enderece al tirar; larga se afina, corta engorda
 NP = 12; ff = [i/(NP-1) for i in range(NP)]; NN = 'PARTICLE_NUMBER_NORMALIZED'
 cord = system(NP, burst(NP), [ini(1, L(1)), sphere(1), ini(3, CV(NN, (0, 10.5), (.2, 8), (.45, 5.2), (.75, 4.6), (.92, 6.6), (1, 4.2)))],
@@ -128,14 +134,14 @@ cord = system(NP, burst(NP), [ini(1, L(1)), sphere(1), ini(3, CV(NN, (0, 10.5), 
          vex('MUL', 27, cpv(37, .28), comps(*[CP(25, 1)]*3)), vex('ADD', 28, cpv(21, .5), cpv(27)), vex('ADD', 29, cpv(28), comps(0, 0, CP(25, 62))), vex('ADD', 22, cpv(1), cpv(29))])
 cord['m_Renderers'] = [op('C_OP_RenderCables', hMaterial=f'resource:"{CABLE}"', nTextureRepetitionMode='"TEXTURE_REPETITION_PATH"', flTextureRepeatsPerSegment=L(4), bDrawCableCaps='true', nMinTesselation='2')]; NEW['bex_ball_tendril_cord'] = cord
 def splashes():
-    """las gotas y el charquito de Dota donde se clava la punta"""
-    a, b = [port('bex_howling_mass_tendril_target_'+n, {1: 20, 3: 20}, SCALE, '_pull', ('bex_cosmic_horrors_impact_bits_puddle', 'bex_cosmic_horrors_impact_bits_secondary', 'bex_cosmic_horrors_impact_bits_trail', 'bex_cosmic_horrors_impact_bits_flare')) for n in ('ground_bits', 'puddle')]
-    b_, p_ = [DONE[os.path.basename(x)[:-5]] for x in (a, b)]; b_['m_ConstantColor'] = ['150', '190', '60', '255']; b_['m_nMaxParticles'] = '16'; b_['m_Emitters'][0]['m_nParticlesToEmit'] = L(7); b_['m_Initializers'] = [x for x in b_['m_Initializers'] if x['_class'] not in ('"C_INIT_InitVec"', '"C_INIT_VelocityRandom"')]+[op('C_INIT_VelocityRandom', LocalCoordinateSystemSpeedMin=lit(0, 0, 120), LocalCoordinateSystemSpeedMax=lit(0, 0, 340))]
-    for x in p_['m_Initializers']: [x.pop(k) for k in list(x) if k.startswith('m_LocalCoordinateSystemSpeed')]
-def load(p): s = open(DL+p, encoding='utf8').read().replace('materials/particles/light_flare/light_glow_01.vtex', 'materials/particle/particle_glow_08.vtex'); r = parse(s); walk(r, recolor); return r, re.search(r'format:(\S+) -->', s).group(1)
+    """las gotas de Dota donde se clava la punta"""
+    a = port('bex_howling_mass_tendril_target_ground_bits', {1: 20, 3: 20}, SCALE, '_pull', ('bex_cosmic_horrors_impact_bits_puddle', 'bex_cosmic_horrors_impact_bits_secondary', 'bex_cosmic_horrors_impact_bits_trail', 'bex_cosmic_horrors_impact_bits_flare'))
+    b_ = DONE[os.path.basename(a)[:-5]]; b_['m_ConstantColor'] = ['150', '190', '60', '255']; b_['m_nMaxParticles'] = '16'; b_['m_Emitters'][0]['m_nParticlesToEmit'] = L(7); b_['m_Initializers'] = [x for x in b_['m_Initializers'] if x['_class'] not in ('"C_INIT_InitVec"', '"C_INIT_VelocityRandom"')]+[op('C_INIT_VelocityRandom', LocalCoordinateSystemSpeedMin=lit(0, 0, 120), LocalCoordinateSystemSpeedMax=lit(0, 0, 340))]
+def load(p): s = open(DL+p, encoding='utf8').read(); r = parse(s); walk(r, recolor); return r, re.search(r'format:(\S+) -->', s).group(1)
 def child(r, *paths): r.setdefault('m_Children', []).extend({'m_ChildRef': f'resource:"{p}"'} for p in paths)
 def drop(r, *names): r['m_Children'] = [c for c in r['m_Children'] if not any(c['m_ChildRef'].endswith(f'/{n}.vpcf"') for n in names)]
-ROOTS = [V_+x for x in 'goo_grenade_explode goo_grenade_skip viscous_ball_ground_impact viscous_ball_hero_impact viscous_ball_wall_impact viscous_bowling_ball_air_jump viscous_bowling_direction viscous_bowling_explode viscous_bowling_trail viscous_bowling_transform_start viscous_goo_puddle viscous_portal_cast viscous_portal_punch_preview viscous_projectile viscous_puddle_punch_directional viscous_puddle_punch_telegraph viscous_punch_debuff viscous_restorative_goo_end viscous_restorative_goo_healing viscous_restorative_goo_start viscous_slow_debuff viscous_sticky_grenade_debuff viscous_sticky_grenade_projectile viscous_symbiosis_buff viscous_symbiosis_pickup'.split()]+[W_+x for x in 'viscous_muzzle_flash viscous_projectile_alt viscous_projectile_alt_firing viscous_projectile_alt_impact viscous_tracer_impact_basic viscous_chargeup_firing'.split()]+[ME+x for x in 'viscous_melee_heavy_activate_charge viscous_melee_impact_heavy viscous_melee_swing_heavy'.split()]
+# el disparo principal y el secundario no se tocan: son los de Viscous
+ROOTS = [V_+x for x in 'goo_grenade_explode goo_grenade_skip viscous_ball_ground_impact viscous_ball_hero_impact viscous_ball_wall_impact viscous_bowling_ball_air_jump viscous_bowling_direction viscous_bowling_explode viscous_bowling_trail viscous_bowling_transform_start viscous_goo_puddle viscous_portal_cast viscous_portal_punch_preview viscous_projectile viscous_puddle_punch_directional viscous_puddle_punch_telegraph viscous_punch_debuff viscous_restorative_goo_end viscous_restorative_goo_healing viscous_restorative_goo_start viscous_slow_debuff viscous_sticky_grenade_debuff viscous_sticky_grenade_projectile viscous_symbiosis_buff viscous_symbiosis_pickup'.split()]+[ME+x for x in 'viscous_melee_heavy_activate_charge viscous_melee_impact_heavy viscous_melee_swing_heavy'.split()]
 GROUND = {'soil': .3, 'debris': .3, 'dust': .25}   # la tierra que revienta el tentaculo del cetro al salir: cuanto dura cada una (en Dota las corta el efecto padre)
 def build():
     par = {}; todo = [x+'.vpcf' for x in ROOTS]
@@ -148,21 +154,20 @@ def build():
                 if x['_class'] == '"C_INIT_InitFloat"' and x.get('m_nOutputField') == '1': x['m_InputValue'] = L(1.4)
                 if x['_class'] == '"C_INIT_InitFloat"' and 'm_nOutputField' not in x: x['m_InputValue'] = CP(2, 1/157.48)
             r['m_Operators'] = [op('C_OP_Decay'), op('C_OP_SetFloat', InputValue=CV('PARTICLE_AGE_NORMALIZED', (0, 0), (1, 42)), nOutputField='18')]; m = r['m_Renderers'][0]; [m.pop(k, None) for k in ('m_vecComponentScale', 'm_hOverrideMaterial', 'm_vecColorScale', 'm_bDisableShadows')]
-        if n == 'viscous_puddle_punch_directional': child(r, port('bex_cosmic_horrors_impact_bits', {}, SCALE, '_punch'), *[port('tendril_spawn_'+x, {3: 0}, SCALE, '_punch', ('tendril_spawn_soil_b',)) for x in GROUND]); [e.update(m_flEmissionDuration=L(d)) for x, d in GROUND.items() for e in DONE[f'tendril_spawn_{x}_punch']['m_Emitters']]; [DONE[f'tendril_spawn_{x}_punch'].pop(k, None) for x in GROUND for k in ('m_hSnapshot', 'm_nSnapshotControlPoint')]
-        if n == 'goo_grenade_explode': child(r, port('bex_cosmic_horrors_impact', {2: 1}, SCALE, '_q'), OUT+'bex_horrors_sprout.vpcf')
-        if n == 'goo_grenade_skip': child(r, port('bex_cosmic_horrors_impact_bits', {2: 1}, SCALE, '_q'), OUT+'bex_horrors_sprout_small.vpcf')
+        if n == 'viscous_puddle_punch_directional': child(r, port('bex_cosmic_horrors_impact_bits', {}, SCALE, '_punch', ('bex_cosmic_horrors_impact_bits_puddle',)), *[port('tendril_spawn_'+x, {3: 0}, SCALE, '_punch', ('tendril_spawn_soil_b',)) for x in GROUND]); [e.update(m_flEmissionDuration=L(d)) for x, d in GROUND.items() for e in DONE[f'tendril_spawn_{x}_punch']['m_Emitters']]; [DONE[f'tendril_spawn_{x}_punch'].pop(k, None) for x in GROUND for k in ('m_hSnapshot', 'm_nSnapshotControlPoint')]
+        if n == 'goo_grenade_explode': child(r, OUT+'bex_horrors_sprout.vpcf')   # el estallido es el de Viscous; el de Dota dejaba cuadrados y manchas en el piso
+        if n == 'goo_grenade_skip': child(r, OUT+'bex_horrors_sprout_small.vpcf')
         if n == 'viscous_goo_puddle': child(r, OUT+'bex_puddle_tendrils.vpcf')
-        if n == 'viscous_sticky_grenade_projectile': drop(r, 'viscous_sticky_grenade_projectile_blob', 'viscous_sticky_grenade_projectile_twist_02'); child(r, OUT+'bex_horror_projectile.vpcf', port('bex_cosmic_horrors_projectile_blobs', {3: 0}, SCALE, '_fly'))
+        if n == 'viscous_sticky_grenade_projectile': drop(r, 'viscous_sticky_grenade_projectile_blob', 'viscous_sticky_grenade_projectile_twist_02'); child(r, OUT+'bex_horror_projectile.vpcf')
         if n == 'viscous_bowling_trail': splashes(); child(r, OUT+'bex_ball_tendrils.vpcf')
-        if n in ('viscous_bowling_explode', 'viscous_bowling_transform_start'): child(r, port('bex_rollingmass_destroy_ground_blobs', {}, SCALE, ''))
         if n == 'viscous_melee_heavy_activate_charge': drop(r, 'viscous_melee_heavy_activate_charge_anvil_model')   # el martillo es el propio Bogg
         par[p] = HEAD % hd+text(r); todo += [c['m_ChildRef'].split('"')[1] for c in r.get('m_Children', []) if isinstance(c, dict) and os.path.exists(DL+c['m_ChildRef'].split('"')[1])]
     par.update({OUT+k+'.vpcf': HEAD % F65+text(v) for k, v in NEW.items()}); par.update({OUT+k+'.vpcf': HEAD % HD45[k]+text(v) for k, v in DONE.items()}); return par
 if __name__ == '__main__':
-    par = build(); tool = sys.argv[1]; C = tool+'/content/dota_addons/bx_deadlock_build/'; ref = {x for v in par.values() for x in re.findall(r'resource:"([^"]+)"', v)}; dl = {l.split()[0].lower() for l in open(HERE+'/../assets/trabajo/dl.txt', errors='replace') if l.strip()}
-    need = sorted(x for x in ref if x not in par and x.lower()+'_c' not in dl and 'models/bexbogg' not in x); json.dump(need, open(FX+'/traer.json', 'w')); print(len(par), 'efectos;', len(DONE), 'de Dota;', 'operaciones sin equivalente:', sorted(LOST), '\na traer:', need)
-    for q in glob.glob(C+OUT+'*.vpcf'):   # restos de versiones anteriores
-        if OUT+os.path.basename(q) not in par: [os.remove(x) for x in (q, q.replace('/content/', '/game/')+'_c') if os.path.exists(x)]
+    par = build(); tool = sys.argv[1]; C = tool+'/content/dota_addons/bx_deadlock_build/'; ref = {x for v in par.values() for x in re.findall(r'resource:"([^"]+)"', v)}; dl = {l.split()[0].lower() for q in ('dl', 'core') for l in open(f'{HERE}/../assets/trabajo/{q}.txt', errors='replace') if l.strip()}   # citadel y core
+    need = sorted(x for x in ref if x not in par and x.lower()+'_c' not in dl and 'models/bexbogg' not in x); json.dump(need, open(FX+'/traer.json', 'w')); print(len(par), 'efectos;', len(DONE), 'de Dota;', 'operaciones sin equivalente:', sorted(LOST), '; dibujos descartados en:', sorted(UGLY), '\na traer:', need)
+    for q in [y.replace('\\', '/') for y in glob.glob(C+'particles/**/*.vpcf', recursive=True)]:   # restos de versiones anteriores
+        if q[len(C):] not in par: [os.remove(x) for x in (q, q.replace('/content/', '/game/')+'_c') if os.path.exists(x)]
     for f, v in par.items(): os.makedirs(os.path.dirname(C+f), exist_ok=True); open(C+f, 'w', encoding='utf8').write(v)
     rc = tool+'/game/bin/win64/resourcecompiler.exe'
     def comp(f): r = subprocess.run([rc, '-f', '-i', os.path.normpath(C+f)], capture_output=True, text=True, errors='replace').stdout; return f, 'OK: 1 compiled' in r, [l[:200] for l in r.split('\n') if re.search('error|unknown|warn', l, re.I)][:3]
